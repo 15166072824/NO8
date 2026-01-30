@@ -32,6 +32,7 @@
 				<div class="btn_view">
 					<el-button class="login" v-if="loginType==1" type="success" @click="handleLogin">登录</el-button>
 					<el-button class="register" type="primary" @click="handleRegister('yonghu')">注册用户</el-button>
+					<el-button class="find_account" type="text" @click="goToFindAccount">找回账号</el-button>
 				</div>
 			</el-form>
 		</div>
@@ -66,6 +67,10 @@
     	context?.$router.push(`/${tableName}Register`)
     	
     }
+	//找回账号
+	const goToFindAccount = () => {
+		context?.$router.push('/findAccount')
+	}
 	const handleLogin = () => {
 		if (!loginForm.value.username) {
 			context?.$toolUtil.message('请输入用户名', 'error')
