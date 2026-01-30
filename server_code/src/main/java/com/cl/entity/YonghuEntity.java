@@ -87,6 +87,19 @@ public class YonghuEntity<T> implements Serializable {
 					
 	private String shouji;
 	
+	/**
+	 * 注销状态：0-正常，1-已注销
+	 */
+					
+	private Integer zhuxiaostatus;
+	
+	/**
+	 * 注销时间
+	 */
+	@JsonFormat(locale="zh", timezone="GMT+8", pattern="yyyy-MM-dd HH:mm:ss")
+	@DateTimeFormat
+	private Date zhuxiaotime;
+
 
 	@JsonFormat(locale="zh", timezone="GMT+8", pattern="yyyy-MM-dd HH:mm:ss")
 	@DateTimeFormat
@@ -176,6 +189,30 @@ public class YonghuEntity<T> implements Serializable {
 	 */
 	public String getShouji() {
 		return shouji;
+	}
+	/**
+	 * 设置：注销状态
+	 */
+	public void setZhuxiaostatus(Integer zhuxiaostatus) {
+		this.zhuxiaostatus = zhuxiaostatus;
+	}
+	/**
+	 * 获取：注销状态
+	 */
+	public Integer getZhuxiaostatus() {
+		return zhuxiaostatus;
+	}
+	/**
+	 * 设置：注销时间
+	 */
+	public void setZhuxiaotime(Date zhuxiaotime) {
+		this.zhuxiaotime = zhuxiaotime;
+	}
+	/**
+	 * 获取：注销时间
+	 */
+	public Date getZhuxiaotime() {
+		return zhuxiaotime;
 	}
 
 }

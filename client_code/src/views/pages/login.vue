@@ -32,6 +32,7 @@
 				<div class="btn_view">
 					<el-button class="login" v-if="loginType==1" type="success" @click="handleLogin">登录</el-button>
 					<el-button class="register" type="primary" @click="handleRegister('yonghu')">注册用户</el-button>
+					<el-button class="recover" type="warning" @click="handleRecover">账号找回</el-button>
 				</div>
 			</el-form>
 		</div>
@@ -66,6 +67,10 @@
     	context?.$router.push(`/${tableName}Register`)
     	
     }
+	//账号找回
+	const handleRecover = () => {
+		context?.$router.push('/recoverAccount')
+	}
 	const handleLogin = () => {
 		if (!loginForm.value.username) {
 			context?.$toolUtil.message('请输入用户名', 'error')
@@ -387,6 +392,21 @@
 }
 .login_view .login_form .btn_view .register:hover{
     color: var(--theme);
+}
+.login_view .login_form .btn_view .recover{
+    margin: 0px 20px 12px 0px;
+    padding: 0px;
+    width: auto;
+    height: 34px;
+    font-size: 16px;
+    color: #f56c6c;
+    border-radius: 4px;
+    border: 0px;
+    background: none;
+    cursor: pointer;
+}
+.login_view .login_form .btn_view .recover:hover{
+    text-decoration: underline;
 }
 .login_view .login_form .btn_view .forget{
     margin: 0px 10px 12px 0px;
