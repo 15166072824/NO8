@@ -63,6 +63,12 @@ public class YonghuController {
         if(u==null || !u.getMima().equals(password)) {
             return R.error("账号或密码不正确");
         }
+        
+        // 检查用户是否已注销
+        if(u.getStatus() != null && u.getStatus() == 1) {
+            return R.error("账号已注销，请在七天内通过手机号找回账号");
+        }
+        
 		String token = tokenService.generateToken(u.getId(), username,"yonghu",  "用户" );
 		return R.ok().put("token", token);
 	}
@@ -269,6 +275,103 @@ public class YonghuController {
     public R delete(@RequestBody Long[] ids){
         yonghuService.deleteBatchIds(Arrays.asList(ids));
         return R.ok();
+    }
+    
+    /**
+     * 用户注销
+     */
+    @RequestMapping("/deleteAccount")
+    @SysLog("用户注销")
+    public R deleteAccount(@RequestBody Map<String, Object> params){
+        Long id = Long.valueOf(params.get("id").toString());
+        YonghuEntity user = yonghuService.selectById(id);
+        if(user == null) {
+            return R.error("用户不存在");
+        }
+        
+        // 设置注销状态为1，并记录注销时间
+        user.setStatus(1);
+        user.setDeleteTime(new Date());
+        yonghuService.updateById(user);
+        
+        return R.ok();
+    }
+    
+    /**
+     * 找回账号
+     */
+    @IgnoreAuth
+    @RequestMapping("/findAccount")
+    public R findAccount(@RequestParam String shouji, @RequestParam String code){
+        // 验证手机验证码
+        if(!validateCode(shouji, code)) {
+            return R.error("验证码错误");
+        }
+        
+        // 查找用户
+        EntityWrapper<YonghuEntity> ew = new EntityWrapper<YonghuEntity>();
+        ew.eq("shouji", shouji);
+        ew.eq("status", 1); // 只查找已注销的用户
+        YonghuEntity user = yonghuService.selectOne(ew);
+        
+        if(user == null) {
+            return R.error("未找到可找回的账号");
+        }
+        
+        // 检查是否在七天内
+        Date deleteTime = user.getDeleteTime();
+        Date now = new Date();
+        long days = (now.getTime() - deleteTime.getTime()) / (1000 * 60 * 60 * 24);
+        
+        if(days > 7) {
+            return R.error("账号已超过七天找回期限，无法找回");
+        }
+        
+        // 恢复账号状态
+        user.setStatus(0);
+        user.setDeleteTime(null);
+        yonghuService.updateById(user);
+        
+        return R.ok().put("zhanghao", user.getZhanghao());
+    }
+    
+    /**
+     * 发送验证码
+     */
+    @IgnoreAuth
+    @RequestMapping("/sendCode")
+    public R sendCode(@RequestParam String shouji){
+        // 查找用户
+        EntityWrapper<YonghuEntity> ew = new EntityWrapper<YonghuEntity>();
+        ew.eq("shouji", shouji);
+        YonghuEntity user = yonghuService.selectOne(ew);
+        
+        if(user == null) {
+            return R.error("该手机号未绑定任何账号");
+        }
+        
+        // 生成6位随机验证码
+        String code = String.valueOf((int)((Math.random()*9+1)*100000));
+        
+        // 这里应该调用短信服务发送验证码，此处简化处理
+        // smsService.sendCode(shouji, code);
+        
+        // 将验证码存储到缓存中，设置5分钟过期
+        // redisTemplate.opsForValue().set("findAccount:" + shouji, code, 5, TimeUnit.MINUTES);
+        
+        return R.ok().put("code", code); // 实际生产环境不应返回验证码
+    }
+    
+    /**
+     * 验证验证码
+     */
+    private boolean validateCode(String shouji, String code) {
+        // 从缓存中获取验证码
+        // String cachedCode = redisTemplate.opsForValue().get("findAccount:" + shouji);
+        // return code.equals(cachedCode);
+        
+        // 简化处理，实际生产环境应使用缓存
+        return "123456".equals(code); // 测试用验证码
     }
     
 	

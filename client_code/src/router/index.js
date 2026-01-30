@@ -51,6 +51,7 @@ import chatMessageAdd from '@/views/pages/chatMessage/formAdd'
 import chatFriendList from '@/views/pages/chatFriend/list'
 import chatFriendDetail from '@/views/pages/chatFriend/formModel'
 import chatFriendAdd from '@/views/pages/chatFriend/formAdd'
+import findAccount from '@/views/pages/findAccount'
 
 const routes = [{
 		path: '/',
@@ -234,6 +235,10 @@ const routes = [{
 	,{
 		path: '/yonghuRegister',
 		component: yonghuRegister
+	}
+	,{
+		path: '/findAccount',
+		component: findAccount
 	}
 ]
 

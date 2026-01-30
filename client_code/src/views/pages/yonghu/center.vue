@@ -71,6 +71,7 @@
 					<div class="formModel_btn_box">
 						<el-button class="formModel_confirm" @click="updateSession">更新信息</el-button>
 						<el-button class="formModel_cancel" @click="loginout" type="danger">退出登录</el-button>
+						<el-button class="formModel_delete" @click="deleteAccount" type="danger">用户注销</el-button>
 					</div>
 				</el-form>
 			</div>
@@ -365,6 +366,32 @@
 		context?.$toolUtil.message('退出成功', 'success')
 		context?.$toolUtil.storageClear()
 		router.replace('/index/home')
+	}
+	//用户注销
+	const deleteAccount = () => {
+		context?.$confirm('确认要注销账号吗？注销后七天内可通过手机号找回账号，七天后账号将被永久删除。', '提示', {
+			confirmButtonText: '确认注销',
+			cancelButtonText: '取消',
+			type: 'warning'
+		}).then(() => {
+			context.$http({
+				url: `yonghu/deleteAccount`,
+				method: 'post',
+				data: {
+					id: userForm.value.id
+				}
+			}).then(res => {
+				if (res.data && res.data.code == 0) {
+					context?.$toolUtil.message('账号注销成功，七天内可通过手机号找回', 'success')
+					context?.$toolUtil.storageClear()
+					router.replace('/index/home')
+				} else {
+					context?.$toolUtil.message(res.data.msg, 'error')
+				}
+			})
+		}).catch(() => {
+			context?.$toolUtil.message('已取消注销', 'info')
+		})
 	}
 	const recordList = ref([])
 	const chatVisible = ref(false)
