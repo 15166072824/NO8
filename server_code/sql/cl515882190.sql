@@ -631,6 +631,9 @@ INSERT INTO `yonghu` VALUES (81,'2025-03-27 07:44:24','账号1','123456','姓名
 /*!40000 ALTER TABLE `yonghu` ENABLE KEYS */;
 UNLOCK TABLES;
 
+ALTER TABLE `yonghu` ADD COLUMN `zhuxiaostatus` int(11) DEFAULT 0 COMMENT '注销状态：0-正常，1-已注销';
+ALTER TABLE `yonghu` ADD COLUMN `zhuxiaotime` datetime DEFAULT NULL COMMENT '注销时间';
+
 --
 -- Table structure for table `zhenduanbingli`
 --

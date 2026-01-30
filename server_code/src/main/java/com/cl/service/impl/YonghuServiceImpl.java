@@ -1,6 +1,7 @@
 package com.cl.service.impl;
 
 import org.springframework.stereotype.Service;
+import java.util.Date;
 import java.util.Map;
 import java.util.List;
 
@@ -47,8 +48,13 @@ public class YonghuServiceImpl extends ServiceImpl<YonghuDao, YonghuEntity> impl
 	public YonghuView selectView(Wrapper<YonghuEntity> wrapper) {
 		return baseMapper.selectView(wrapper);
 	}
-	
-	
 
+	@Override
+	public void deleteExpiredUsers(Date expireDate) {
+		EntityWrapper<YonghuEntity> wrapper = new EntityWrapper<>();
+		wrapper.eq("zhuxiaostatus", 1);
+		wrapper.lt("zhuxiaotime", expireDate);
+		this.delete(wrapper);
+	}
 
 }

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.mapper.Wrapper;
 import com.baomidou.mybatisplus.service.IService;
 import com.cl.utils.PageUtils;
 import com.cl.entity.YonghuEntity;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Param;
@@ -26,7 +27,8 @@ public interface YonghuService extends IService<YonghuEntity> {
    	YonghuView selectView(@Param("ew") Wrapper<YonghuEntity> wrapper);
    	
    	PageUtils queryPage(Map<String, Object> params,Wrapper<YonghuEntity> wrapper);
-   	
-   
+
+    void deleteExpiredUsers(Date expireDate);
+
 }
 
