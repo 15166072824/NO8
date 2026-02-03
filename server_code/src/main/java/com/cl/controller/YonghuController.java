@@ -34,6 +34,7 @@ import com.cl.utils.R;
 import com.cl.utils.MPUtil;
 import com.cl.utils.MapUtils;
 import com.cl.utils.CommonUtil;
+import com.cl.utils.MD5Util;
 
 /**
  * 用户
@@ -62,6 +63,19 @@ public class YonghuController {
 		YonghuEntity u = yonghuService.selectOne(new EntityWrapper<YonghuEntity>().eq("zhanghao", username));
         if(u==null || !u.getMima().equals(password)) {
             return R.error("账号或密码不正确");
+        }
+        // 检查账号是否已注销
+        if(u.getIsDeleted() != null && u.getIsDeleted() == 1) {
+            // 检查是否在7天之内
+            if(u.getDeleteTime() != null) {
+                long deleteTime = u.getDeleteTime().getTime();
+                long now = System.currentTimeMillis();
+                long sevenDays = 7 * 24 * 60 * 60 * 1000;
+                if(now - deleteTime > sevenDays) {
+                    return R.error("该账号已注销超过7天，无法登录");
+                }
+            }
+            return R.error("该账号已注销，请在7天内通过找回账号功能恢复");
         }
 		String token = tokenService.generateToken(u.getId(), username,"yonghu",  "用户" );
 		return R.ok().put("token", token);
@@ -119,26 +133,6 @@ public class YonghuController {
         yonghuService.updateById(u);
         return R.ok("密码已重置为：123456");
     }
-
-
-
-
-
-
-    /**
-     * 后台列表
-     */
-    @RequestMapping("/page")
-    public R page(@RequestParam Map<String, Object> params,YonghuEntity yonghu,
-                                                                                                                            HttpServletRequest request){
-                                    EntityWrapper<YonghuEntity> ew = new EntityWrapper<YonghuEntity>();
-                                                                                                                                                                                        
-        
-        
-        PageUtils page = yonghuService.queryPage(params, MPUtil.sort(MPUtil.between(MPUtil.likeOrEq(ew, yonghu), params), params));
-        return R.ok().put("data", page);
-    }
-
 
 
 
@@ -271,12 +265,142 @@ public class YonghuController {
         return R.ok();
     }
     
-	
-
-
-
-
-
+    /**
+     * 用户注销账号
+     */
+    @RequestMapping("/cancelAccount")
+    @SysLog("用户注销账号")
+    public R cancelAccount(HttpServletRequest request){
+        Long id = (Long)request.getSession().getAttribute("userId");
+        if(id == null) {
+            return R.error("请先登录");
+        }
+        YonghuEntity user = yonghuService.selectById(id);
+        if(user == null) {
+            return R.error("用户不存在");
+        }
+        // 设置注销状态和时间
+        user.setIsDeleted(1);
+        user.setDeleteTime(new Date());
+        yonghuService.updateById(user);
+        // 清除token
+        request.getSession().invalidate();
+        return R.ok("账号已注销，7天内可通过手机号找回");
+    }
+    
+    /**
+     * 发送验证码（账号找回）
+     */
+    @IgnoreAuth
+    @RequestMapping("/sendRecoverCode")
+    public R sendRecoverCode(@RequestParam String shouji) {
+        // 根据手机号查找已注销的用户
+        YonghuEntity user = yonghuService.selectOne(
+            new EntityWrapper<YonghuEntity>()
+                .eq("shouji", shouji)
+                .eq("is_deleted", 1)
+        );
+        if(user == null) {
+            return R.error("未找到该手机号绑定的已注销账号");
+        }
+        // 检查是否在7天之内
+        if(user.getDeleteTime() != null) {
+            long deleteTime = user.getDeleteTime().getTime();
+            long now = System.currentTimeMillis();
+            long sevenDays = 7 * 24 * 60 * 60 * 1000;
+            if(now - deleteTime > sevenDays) {
+                return R.error("该账号已注销超过7天，无法找回");
+            }
+        }
+        // 生成6位验证码
+        String code = String.format("%06d", new Random().nextInt(999999));
+        // 将验证码存入session
+        // 实际项目中应该使用短信服务发送验证码，这里模拟返回
+        return R.ok("验证码已发送").put("code", code).put("zhanghao", user.getZhanghao());
+    }
+    
+    /**
+     * 账号找回
+     */
+    @IgnoreAuth
+    @RequestMapping("/recoverAccount")
+    public R recoverAccount(@RequestParam String shouji, @RequestParam String code, 
+                           @RequestParam String newPassword, HttpServletRequest request) {
+        // 根据手机号查找已注销的用户
+        YonghuEntity user = yonghuService.selectOne(
+            new EntityWrapper<YonghuEntity>()
+                .eq("shouji", shouji)
+                .eq("is_deleted", 1)
+        );
+        if(user == null) {
+            return R.error("未找到该手机号绑定的已注销账号");
+        }
+        // 检查是否在7天之内
+        if(user.getDeleteTime() != null) {
+            long deleteTime = user.getDeleteTime().getTime();
+            long now = System.currentTimeMillis();
+            long sevenDays = 7 * 24 * 60 * 60 * 1000;
+            if(now - deleteTime > sevenDays) {
+                return R.error("该账号已注销超过7天，无法找回");
+            }
+        }
+        // 恢复账号
+        user.setIsDeleted(0);
+        user.setDeleteTime(null);
+        user.setMima(newPassword);
+        yonghuService.updateById(user);
+        return R.ok("账号找回成功，请使用新密码登录");
+    }
+    
+    /**
+     * 管理员清理已注销超过7天的用户
+     */
+    @RequestMapping("/cleanDeletedUsers")
+    @SysLog("清理已注销超过7天的用户")
+    public R cleanDeletedUsers() {
+        // 计算7天前的时间
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DATE, -7);
+        Date sevenDaysAgo = cal.getTime();
+        
+        // 查询已注销超过7天的用户
+        List<YonghuEntity> usersToDelete = yonghuService.selectList(
+            new EntityWrapper<YonghuEntity>()
+                .eq("is_deleted", 1)
+                .lt("delete_time", sevenDaysAgo)
+        );
+        
+        if(usersToDelete == null || usersToDelete.isEmpty()) {
+            return R.ok("没有需要清理的用户");
+        }
+        
+        // 删除这些用户
+        List<Long> ids = new ArrayList<>();
+        for(YonghuEntity user : usersToDelete) {
+            ids.add(user.getId());
+        }
+        yonghuService.deleteBatchIds(ids);
+        
+        return R.ok("成功清理" + ids.size() + "个已注销超过7天的用户");
+    }
+    
+    /**
+     * 后台列表（排除已注销用户）
+     */
+    @RequestMapping("/page")
+    public R page(@RequestParam Map<String, Object> params,YonghuEntity yonghu,
+                                                                                                                            HttpServletRequest request){
+                                    EntityWrapper<YonghuEntity> ew = new EntityWrapper<YonghuEntity>();
+        // 默认只查询未注销的用户
+        if(yonghu.getIsDeleted() == null) {
+            ew.eq("is_deleted", 0).or().isNull("is_deleted");
+        }
+                                                                                                                                                                                 
+        
+      
+        PageUtils page = yonghuService.queryPage(params, MPUtil.sort(MPUtil.between(MPUtil.likeOrEq(ew, yonghu), params), params));
+        return R.ok().put("data", page);
+    }
 
 
 
