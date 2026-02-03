@@ -36,6 +36,10 @@
 						<i class="iconfont icon-shanchu4"></i>
 						删除
 					</el-button>
+					<el-button class="clean_btn" type="warning" @click="cleanDeletedUsers" v-if="btnAuth('yonghu','清理')">
+						<i class="iconfont icon-shanchu4"></i>
+						清理已注销用户
+					</el-button>
 				</div>
 			</div>
 			<el-table
@@ -291,6 +295,27 @@
 				context?.$toolUtil.message('删除成功', 'success',()=>{
 					getList()
 				})
+			})
+		}).catch(_ => {})
+	}
+	//清理已注销超过7天的用户
+	const cleanDeletedUsers = () => {
+		ElMessageBox.confirm('是否清理已注销超过7天的用户？', '提示', {
+			confirmButtonText: '是',
+			cancelButtonText: '否',
+			type: 'warning',
+		}).then(() => {
+			context.$http({
+				url: `${tableName}/cleanDeletedUsers`,
+				method: 'post'
+			}).then(res => {
+				if (res.data && res.data.code == 0) {
+					context?.$toolUtil.message(res.data.msg, 'success',()=>{
+						getList()
+					})
+				} else {
+					context?.$toolUtil.message(res.data.msg, 'error')
+				}
 			})
 		}).catch(_ => {})
 	}

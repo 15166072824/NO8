@@ -15,6 +15,7 @@ import yonghuDetail from '@/views/pages/yonghu/formModel'
 import yonghuAdd from '@/views/pages/yonghu/formAdd'
 import yonghuRegister from '@/views/pages/yonghu/register'
 import yonghuCenter from '@/views/pages/yonghu/center'
+import recoverAccount from '@/views/pages/recoverAccount'
 import yishengList from '@/views/pages/yisheng/list'
 import yishengDetail from '@/views/pages/yisheng/formModel'
 import yishengAdd from '@/views/pages/yisheng/formAdd'
@@ -234,6 +235,10 @@ const routes = [{
 	,{
 		path: '/yonghuRegister',
 		component: yonghuRegister
+	}
+	,{
+		path: '/recoverAccount',
+		component: recoverAccount
 	}
 ]
 
