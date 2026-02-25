@@ -48,7 +48,8 @@ public class YonghuController {
     @Autowired
     private YonghuService yonghuService;
 
-
+    @Autowired
+    private YonghuCodeService yonghuCodeService;
 
 	@Autowired
 	private TokenService tokenService;
@@ -62,6 +63,9 @@ public class YonghuController {
 		YonghuEntity u = yonghuService.selectOne(new EntityWrapper<YonghuEntity>().eq("zhanghao", username));
         if(u==null || !u.getMima().equals(password)) {
             return R.error("账号或密码不正确");
+        }
+        if(u.getZhuxiaoStatus() != null && u.getZhuxiaoStatus() == 1) {
+            return R.error("该账号已申请注销，请联系管理员或在7天内找回账号");
         }
 		String token = tokenService.generateToken(u.getId(), username,"yonghu",  "用户" );
 		return R.ok().put("token", token);
@@ -269,6 +273,85 @@ public class YonghuController {
     public R delete(@RequestBody Long[] ids){
         yonghuService.deleteBatchIds(Arrays.asList(ids));
         return R.ok();
+    }
+    
+    /**
+     * 用户注销申请
+     */
+    @RequestMapping("/zhuxiao")
+    @Transactional
+    @SysLog("用户注销申请")
+    public R zhuxiao(HttpServletRequest request){
+        Long id = (Long)request.getSession().getAttribute("userId");
+        if(id == null) {
+            return R.error("请先登录");
+        }
+        YonghuEntity yonghu = yonghuService.selectById(id);
+        if(yonghu == null) {
+            return R.error("用户不存在");
+        }
+        if(yonghu.getZhuxiaoStatus() != null && yonghu.getZhuxiaoStatus() == 1) {
+            return R.error("该账号已申请注销");
+        }
+        yonghu.setZhuxiaoStatus(1);
+        yonghu.setZhuxiaoTime(new Date());
+        yonghuService.updateById(yonghu);
+        return R.ok("注销申请已提交，7天内可通过手机号验证码找回账号");
+    }
+    
+    /**
+     * 发送验证码(用于账号找回)
+     */
+    @IgnoreAuth
+    @RequestMapping("/sendCode")
+    public R sendCode(String shouji, HttpServletRequest request){
+        if(StringUtils.isBlank(shouji)) {
+            return R.error("手机号不能为空");
+        }
+        YonghuEntity yonghu = yonghuService.selectOne(new EntityWrapper<YonghuEntity>().eq("shouji", shouji));
+        if(yonghu == null) {
+            return R.error("该手机号未绑定任何账号");
+        }
+        if(yonghu.getZhuxiaoStatus() == null || yonghu.getZhuxiaoStatus() == 0) {
+            return R.error("该账号正常，无需找回");
+        }
+        Calendar cancelTime = Calendar.getInstance();
+        cancelTime.setTime(yonghu.getZhuxiaoTime());
+        cancelTime.add(Calendar.DAY_OF_MONTH, 7);
+        if(cancelTime.getTime().before(new Date())) {
+            return R.error("已超过7天找回期限，账号已被永久注销");
+        }
+        String code = CommonUtil.getRandomNumber(6);
+        yonghuCodeService.saveCode(shouji, code, 1);
+        System.out.println("验证码发送到手机 " + shouji + " : " + code);
+        return R.ok("验证码已发送");
+    }
+    
+    /**
+     * 账号找回(通过手机号验证码)
+     */
+    @IgnoreAuth
+    @RequestMapping("/zhaohui")
+    @Transactional
+    public R zhaohui(String shouji, String code, HttpServletRequest request){
+        if(StringUtils.isBlank(shouji) || StringUtils.isBlank(code)) {
+            return R.error("手机号和验证码不能为空");
+        }
+        YonghuCodeEntity codeEntity = yonghuCodeService.findValidCode(shouji, code, 1);
+        if(codeEntity == null) {
+            return R.error("验证码错误或已过期");
+        }
+        YonghuEntity yonghu = yonghuService.selectOne(new EntityWrapper<YonghuEntity>().eq("shouji", shouji));
+        if(yonghu == null) {
+            return R.error("账号不存在");
+        }
+        yonghu.setZhuxiaoStatus(0);
+        yonghu.setZhuxiaoTime(null);
+        yonghuService.updateById(yonghu);
+        EntityWrapper<YonghuCodeEntity> ew = new EntityWrapper<>();
+        ew.eq("shouji", shouji).eq("type", 1);
+        yonghuCodeService.delete(ew);
+        return R.ok("账号找回成功，请重新登录");
     }
     
 	

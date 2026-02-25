@@ -32,6 +32,7 @@
 				<div class="btn_view">
 					<el-button class="login" v-if="loginType==1" type="success" @click="handleLogin">登录</el-button>
 					<el-button class="register" type="primary" @click="handleRegister('yonghu')">注册用户</el-button>
+					<el-button class="zhaohui" type="text" @click="handleZhaohui">账号找回</el-button>
 				</div>
 			</el-form>
 		</div>
@@ -64,7 +65,9 @@
 	//注册
     const handleRegister = (tableName) => {
     	context?.$router.push(`/${tableName}Register`)
-    	
+    }
+    const handleZhaohui = () => {
+    	context?.$router.push('/zhaohui')
     }
 	const handleLogin = () => {
 		if (!loginForm.value.username) {
@@ -387,6 +390,20 @@
 }
 .login_view .login_form .btn_view .register:hover{
     color: var(--theme);
+}
+.login_view .login_form .btn_view .zhaohui{
+    margin: 0px 10px 12px 0px;
+    padding: 0px;
+    width: 100%;
+    height: 34px;
+    font-size: 14px;
+    color: #999;
+    cursor: pointer;
+    text-align: right;
+}
+.login_view .login_form .btn_view .zhaohui:hover{
+    color: var(--theme);
+    text-decoration: underline;
 }
 .login_view .login_form .btn_view .forget{
     margin: 0px 10px 12px 0px;
