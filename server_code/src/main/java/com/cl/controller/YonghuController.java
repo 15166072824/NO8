@@ -63,6 +63,9 @@ public class YonghuController {
         if(u==null || !u.getMima().equals(password)) {
             return R.error("账号或密码不正确");
         }
+        if(u.getDeleteStatus() != null && u.getDeleteStatus() == 1) {
+            return R.error("该账号已注销，请在7天内找回账号");
+        }
 		String token = tokenService.generateToken(u.getId(), username,"yonghu",  "用户" );
 		return R.ok().put("token", token);
 	}
@@ -271,14 +274,124 @@ public class YonghuController {
         return R.ok();
     }
     
-	
-
-
-
-
-
-
-
-
+    /**
+     * 用户注销账号
+     */
+    @RequestMapping("/deleteAccount")
+    @SysLog("用户注销账号")
+    public R deleteAccount(HttpServletRequest request){
+        Long id = (Long)request.getSession().getAttribute("userId");
+        YonghuEntity yonghu = yonghuService.selectById(id);
+        if(yonghu == null) {
+            return R.error("用户不存在");
+        }
+        yonghu.setDeleteStatus(1);
+        yonghu.setDeleteTime(new Date());
+        yonghuService.updateById(yonghu);
+        request.getSession().invalidate();
+        return R.ok("账号注销成功，7天内可找回账号");
+    }
+    
+    /**
+     * 发送找回账号验证码
+     */
+    @IgnoreAuth
+    @RequestMapping("/sendRecoverCode")
+    public R sendRecoverCode(String zhanghao, String shouji, HttpServletRequest request){
+        YonghuEntity u = yonghuService.selectOne(new EntityWrapper<YonghuEntity>().eq("zhanghao", zhanghao));
+        if(u == null) {
+            return R.error("账号不存在");
+        }
+        if(u.getDeleteStatus() == null || u.getDeleteStatus() != 1) {
+            return R.error("该账号未注销，无需找回");
+        }
+        if(u.getShouji() == null || !u.getShouji().equals(shouji)) {
+            return R.error("手机号不匹配");
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DAY_OF_MONTH, -7);
+        Date sevenDaysAgo = cal.getTime();
+        if(u.getDeleteTime() != null && u.getDeleteTime().before(sevenDaysAgo)) {
+            return R.error("账号注销已超过7天，无法找回");
+        }
+        String code = String.valueOf((int)((Math.random()*9+1)*100000));
+        u.setVerificationCode(code);
+        Calendar expireCal = Calendar.getInstance();
+        expireCal.add(Calendar.MINUTE, 5);
+        u.setCodeExpireTime(expireCal.getTime());
+        yonghuService.updateById(u);
+        System.out.println("========== 模拟发送短信 ==========");
+        System.out.println("手机号: " + shouji);
+        System.out.println("验证码: " + code);
+        System.out.println("================================");
+        return R.ok("验证码已发送，请查看控制台获取验证码(模拟)").put("code", code);
+    }
+    
+    /**
+     * 找回账号
+     */
+    @IgnoreAuth
+    @RequestMapping("/recoverAccount")
+    public R recoverAccount(String zhanghao, String shouji, String code, HttpServletRequest request){
+        YonghuEntity u = yonghuService.selectOne(new EntityWrapper<YonghuEntity>().eq("zhanghao", zhanghao));
+        if(u == null) {
+            return R.error("账号不存在");
+        }
+        if(u.getDeleteStatus() == null || u.getDeleteStatus() != 1) {
+            return R.error("该账号未注销，无需找回");
+        }
+        if(u.getShouji() == null || !u.getShouji().equals(shouji)) {
+            return R.error("手机号不匹配");
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DAY_OF_MONTH, -7);
+        Date sevenDaysAgo = cal.getTime();
+        if(u.getDeleteTime() != null && u.getDeleteTime().before(sevenDaysAgo)) {
+            return R.error("账号注销已超过7天，无法找回");
+        }
+        if(u.getVerificationCode() == null || !u.getVerificationCode().equals(code)) {
+            return R.error("验证码错误");
+        }
+        if(u.getCodeExpireTime() != null && u.getCodeExpireTime().before(new Date())) {
+            return R.error("验证码已过期，请重新获取");
+        }
+        u.setDeleteStatus(0);
+        u.setDeleteTime(null);
+        u.setVerificationCode(null);
+        u.setCodeExpireTime(null);
+        yonghuService.updateById(u);
+        return R.ok("账号找回成功，请重新登录");
+    }
+    
+    /**
+     * 检查账号是否可找回
+     */
+    @IgnoreAuth
+    @RequestMapping("/checkRecoverable")
+    public R checkRecoverable(String zhanghao, HttpServletRequest request){
+        YonghuEntity u = yonghuService.selectOne(new EntityWrapper<YonghuEntity>().eq("zhanghao", zhanghao));
+        if(u == null) {
+            return R.error("账号不存在");
+        }
+        if(u.getDeleteStatus() == null || u.getDeleteStatus() != 1) {
+            return R.error("该账号未注销");
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DAY_OF_MONTH, -7);
+        Date sevenDaysAgo = cal.getTime();
+        if(u.getDeleteTime() != null && u.getDeleteTime().before(sevenDaysAgo)) {
+            return R.error("账号注销已超过7天，无法找回");
+        }
+        long remainDays = 0;
+        if(u.getDeleteTime() != null) {
+            Calendar deleteCal = Calendar.getInstance();
+            deleteCal.setTime(u.getDeleteTime());
+            deleteCal.add(Calendar.DAY_OF_MONTH, 7);
+            long diff = deleteCal.getTimeInMillis() - System.currentTimeMillis();
+            remainDays = diff / (1000 * 60 * 60 * 24);
+            if(remainDays < 0) remainDays = 0;
+        }
+        return R.ok().put("shouji", u.getShouji()).put("remainDays", remainDays);
+    }
 
 }
