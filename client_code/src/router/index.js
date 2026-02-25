@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import index from '../views'
 import home from '../views/pages/home.vue'
 import login from '../views/pages/login.vue'
+import recoverAccount from '@/views/pages/recoverAccount.vue'
 import newsList from '@/views/pages/news/list'
 import messagesList from '@/views/pages/messages/list'
 import syslogList from '@/views/pages/syslog/list'
@@ -234,6 +235,10 @@ const routes = [{
 	,{
 		path: '/yonghuRegister',
 		component: yonghuRegister
+	}
+	,{
+		path: '/recoverAccount',
+		component: recoverAccount
 	}
 ]
 
