@@ -33,8 +33,31 @@
 					<el-button class="login" v-if="loginType==1" type="success" @click="handleLogin">登录</el-button>
 					<el-button class="register" type="primary" @click="handleRegister('yonghu')">注册用户</el-button>
 				</div>
+				<div class="btn_view" style="margin-top: 10px;">
+					<el-button class="recover" type="warning" @click="showRecoverDialog = true">找回账号</el-button>
+				</div>
 			</el-form>
 		</div>
+		<!-- 找回账号对话框 -->
+		<el-dialog v-model="showRecoverDialog" title="找回已注销账号" width="400px">
+			<el-form :model="recoverForm" label-width="100px">
+				<el-form-item label="手机号">
+					<el-input v-model="recoverForm.shouji" placeholder="请输入绑定的手机号"></el-input>
+				</el-form-item>
+				<el-form-item label="验证码">
+					<div style="display: flex;">
+						<el-input v-model="recoverForm.code" placeholder="请输入验证码" style="flex: 1;"></el-input>
+						<el-button type="primary" @click="sendRecoverCode" :disabled="codeBtnDisabled">{{codeBtnText}}</el-button>
+					</div>
+				</el-form-item>
+			</el-form>
+			<template #footer>
+				<span class="dialog-footer">
+					<el-button @click="showRecoverDialog = false">取消</el-button>
+					<el-button type="primary" @click="recoverAccount">确认找回</el-button>
+				</span>
+			</template>
+		</el-dialog>
 	</div>
 </template>
 <script setup>
@@ -149,6 +172,74 @@
 		init()
 
 	})
+
+	//找回账号相关
+	const showRecoverDialog = ref(false)
+	const recoverForm = ref({
+		shouji: '',
+		code: ''
+	})
+	const codeBtnDisabled = ref(false)
+	const codeBtnText = ref('获取验证码')
+	let codeTimer = null
+
+	//发送验证码
+	const sendRecoverCode = () => {
+		if(!recoverForm.value.shouji) {
+			context?.$toolUtil.message('请输入手机号', 'error')
+			return
+		}
+		context?.$http({
+			url: `yonghu/sendRecoverCode?shouji=${recoverForm.value.shouji}`,
+			method: 'get'
+		}).then(res => {
+			if(res.data.code == 0) {
+				context?.$toolUtil.message('验证码已发送', 'success')
+				// 倒计时
+				let count = 60
+				codeBtnDisabled.value = true
+				codeBtnText.value = `${count}s后重试`
+				codeTimer = setInterval(() => {
+					count--
+					if(count <= 0) {
+						clearInterval(codeTimer)
+						codeBtnDisabled.value = false
+						codeBtnText.value = '获取验证码'
+					} else {
+						codeBtnText.value = `${count}s后重试`
+					}
+				}, 1000)
+			} else {
+				context?.$toolUtil.message(res.data.msg, 'error')
+			}
+		})
+	}
+
+	//找回账号
+	const recoverAccount = () => {
+		if(!recoverForm.value.shouji) {
+			context?.$toolUtil.message('请输入手机号', 'error')
+			return
+		}
+		if(!recoverForm.value.code) {
+			context?.$toolUtil.message('请输入验证码', 'error')
+			return
+		}
+		context?.$http({
+			url: `yonghu/recoverAccount?shouji=${recoverForm.value.shouji}&code=${recoverForm.value.code}`,
+			method: 'post'
+		}).then(res => {
+			if(res.data.code == 0) {
+				context?.$toolUtil.message(res.data.msg + '，账号：' + res.data.zhanghao, 'success')
+				showRecoverDialog.value = false
+				recoverForm.value = { shouji: '', code: '' }
+				// 填充账号到登录框
+				loginForm.value.username = res.data.zhanghao
+			} else {
+				context?.$toolUtil.message(res.data.msg, 'error')
+			}
+		})
+	}
 </script>
 
 <style lang="scss" scoped>
