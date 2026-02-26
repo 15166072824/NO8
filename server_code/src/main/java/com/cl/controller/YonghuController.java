@@ -35,6 +35,8 @@ import com.cl.utils.MPUtil;
 import com.cl.utils.MapUtils;
 import com.cl.utils.CommonUtil;
 
+import com.cl.service.CommonService;
+
 /**
  * 用户
  * 后端接口
@@ -52,6 +54,12 @@ public class YonghuController {
 
 	@Autowired
 	private TokenService tokenService;
+
+	@Autowired
+	private CommonService commonService;
+
+	// 存储验证码的临时缓存
+	private static Map<String, Map<String, Object>> verifyCodeCache = new HashMap<>();
 	
 	/**
 	 * 登录
@@ -62,6 +70,10 @@ public class YonghuController {
 		YonghuEntity u = yonghuService.selectOne(new EntityWrapper<YonghuEntity>().eq("zhanghao", username));
         if(u==null || !u.getMima().equals(password)) {
             return R.error("账号或密码不正确");
+        }
+        // 检查账号是否已注销
+        if(u.getIsdeleted() != null && u.getIsdeleted() == 1) {
+            return R.error("账号已注销，请在7天内通过找回账号功能恢复");
         }
 		String token = tokenService.generateToken(u.getId(), username,"yonghu",  "用户" );
 		return R.ok().put("token", token);
@@ -132,9 +144,11 @@ public class YonghuController {
     public R page(@RequestParam Map<String, Object> params,YonghuEntity yonghu,
                                                                                                                             HttpServletRequest request){
                                     EntityWrapper<YonghuEntity> ew = new EntityWrapper<YonghuEntity>();
+        // 默认只查询未注销的用户
+        ew.eq("isdeleted", 0);
                                                                                                                                                                                         
         
-        
+      
         PageUtils page = yonghuService.queryPage(params, MPUtil.sort(MPUtil.between(MPUtil.likeOrEq(ew, yonghu), params), params));
         return R.ok().put("data", page);
     }
@@ -271,14 +285,153 @@ public class YonghuController {
         return R.ok();
     }
     
-	
-
-
-
-
-
-
-
-
+    /**
+     * 用户注销账号
+     */
+    @RequestMapping("/cancelAccount")
+    @SysLog("用户注销账号")
+    public R cancelAccount(HttpServletRequest request){
+        Long id = (Long)request.getSession().getAttribute("userId");
+        YonghuEntity yonghu = yonghuService.selectById(id);
+        if(yonghu == null) {
+            return R.error("用户不存在");
+        }
+        // 设置注销状态和注销时间
+        yonghu.setIsdeleted(1);
+        yonghu.setDeletedtime(new Date());
+        yonghuService.updateById(yonghu);
+        return R.ok("账号已注销，7天内可通过手机号找回");
+    }
+    
+    /**
+     * 发送找回账号验证码
+     */
+    @IgnoreAuth
+    @RequestMapping("/sendRecoverCode")
+    public R sendRecoverCode(@RequestParam String shouji) {
+        // 查询手机号对应的用户
+        YonghuEntity u = yonghuService.selectOne(new EntityWrapper<YonghuEntity>().eq("shouji", shouji));
+        if(u == null) {
+            return R.error("该手机号未绑定任何账号");
+        }
+        // 检查是否已注销
+        if(u.getIsdeleted() == null || u.getIsdeleted() != 1) {
+            return R.error("该账号未注销，请直接登录");
+        }
+        // 检查注销时间是否超过7天
+        if(u.getDeletedtime() != null) {
+            long diff = new Date().getTime() - u.getDeletedtime().getTime();
+            long days = diff / (1000 * 60 * 60 * 24);
+            if(days > 7) {
+                return R.error("账号已过期，无法找回");
+            }
+        }
+        
+        // 生成6位验证码
+        String code = String.format("%06d", new Random().nextInt(999999));
+        
+        // 存储验证码（5分钟有效）
+        Map<String, Object> codeInfo = new HashMap<>();
+        codeInfo.put("code", code);
+        codeInfo.put("time", new Date().getTime());
+        codeInfo.put("userId", u.getId());
+        verifyCodeCache.put(shouji, codeInfo);
+        
+        // 这里应该调用短信接口发送验证码，现在模拟返回
+        System.out.println("手机号：" + shouji + " 的验证码是：" + code);
+        
+        return R.ok("验证码已发送").put("code", code); // 实际项目中不应返回验证码
+    }
+    
+    /**
+     * 验证验证码并找回账号
+     */
+    @IgnoreAuth
+    @RequestMapping("/recoverAccount")
+    public R recoverAccount(@RequestParam String shouji, @RequestParam String code) {
+        // 检查验证码
+        Map<String, Object> codeInfo = verifyCodeCache.get(shouji);
+        if(codeInfo == null) {
+            return R.error("验证码不存在，请重新获取");
+        }
+        
+        long time = (Long)codeInfo.get("time");
+        if(new Date().getTime() - time > 5 * 60 * 1000) {
+            verifyCodeCache.remove(shouji);
+            return R.error("验证码已过期，请重新获取");
+        }
+        
+        if(!code.equals(codeInfo.get("code"))) {
+            return R.error("验证码错误");
+        }
+        
+        Long userId = (Long)codeInfo.get("userId");
+        YonghuEntity u = yonghuService.selectById(userId);
+        
+        if(u == null) {
+            return R.error("用户不存在");
+        }
+        
+        // 检查注销时间是否超过7天
+        if(u.getDeletedtime() != null) {
+            long diff = new Date().getTime() - u.getDeletedtime().getTime();
+            long days = diff / (1000 * 60 * 60 * 24);
+            if(days > 7) {
+                return R.error("账号已过期，无法找回");
+            }
+        }
+        
+        // 恢复账号
+        u.setIsdeleted(0);
+        u.setDeletedtime(null);
+        yonghuService.updateById(u);
+        
+        // 清除验证码
+        verifyCodeCache.remove(shouji);
+        
+        return R.ok("账号找回成功，请登录").put("zhanghao", u.getZhanghao());
+    }
+    
+    /**
+     * 清理超过7天的已注销账号（定时任务调用）
+     */
+    @IgnoreAuth
+    @RequestMapping("/cleanExpiredAccounts")
+    public R cleanExpiredAccounts() {
+        // 计算7天前的日期
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DATE, -7);
+        Date sevenDaysAgo = cal.getTime();
+        
+        // 查询超过7天的已注销账号
+        EntityWrapper<YonghuEntity> wrapper = new EntityWrapper<>();
+        wrapper.eq("isdeleted", 1);
+        wrapper.lt("deletedtime", sevenDaysAgo);
+        
+        List<YonghuEntity> expiredUsers = yonghuService.selectList(wrapper);
+        
+        if(expiredUsers != null && !expiredUsers.isEmpty()) {
+            List<Long> ids = new ArrayList<>();
+            for(YonghuEntity user : expiredUsers) {
+                ids.add(user.getId());
+            }
+            yonghuService.deleteBatchIds(ids);
+            return R.ok("清理完成，共删除" + ids.size() + "个过期账号");
+        }
+        
+        return R.ok("没有需要清理的过期账号");
+    }
+    
+    /**
+     * 获取已注销但可找回的账号列表（管理员用）
+     */
+    @RequestMapping("/deletedList")
+    public R deletedList(@RequestParam Map<String, Object> params, HttpServletRequest request){
+        EntityWrapper<YonghuEntity> ew = new EntityWrapper<YonghuEntity>();
+        ew.eq("isdeleted", 1);
+        
+        PageUtils page = yonghuService.queryPage(params, MPUtil.sort(MPUtil.between(ew, params), params));
+        return R.ok().put("data", page);
+    }
 
 }
